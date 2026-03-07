@@ -1,0 +1,15 @@
+# Sites Configuration
+# Each site maps a domain to an OpenCloud public link
+
+sites:
+  - domain: "localhost"
+    public_link: "rpcUFRYJlvSDTgE"
+    site_name: "Brandis Intranet"
+    site_subtitle: "Development"
+
+  - domain: "intranet.brandis.eu"
+    public_link: "rpcUFRYJlvSDTgE"
+    site_name: "Brandis Intranet"
+    site_subtitle: "Wissen für alle"
+    # logo_url: "/static/logo.png"
+    # footer_html: "<p>&copy; 2025 Brandis</p>"

@@ -1,0 +1,53 @@
+# OpenCloud Intranet Portal
+# Deployment für cloud.brandis.eu
+#
+# Nutzung:
+#   1. Dieses Repo nach /data/opencloud_httpd kopieren
+#   2. Diese Datei nach /data/opencloud_full/portal.yml kopieren
+#   3. In /data/opencloud_full/.env hinzufügen:
+#      PORTAL=:portal.yml
+#      PORTAL_DOMAIN=intranet.brandis.eu
+#   4. DNS: intranet.brandis.eu -> gleiche IP wie cloud.brandis.eu
+#   5. docker compose up -d --build
+#
+---
+services:
+  portal:
+    build:
+      context: /data/opencloud_httpd
+      dockerfile: Dockerfile
+    container_name: opencloud-portal
+    networks:
+      opencloud-net:
+    environment:
+      # HTTP Server
+      - PORT=8080
+      - LOG_LEVEL=${LOG_LEVEL:-info}
+      - LOG_PRETTY=${LOG_PRETTY:-false}
+
+      # OpenCloud Base URL
+      - OC_BASE_URL=https://${OC_DOMAIN:-cloud.brandis.eu}
+
+      # Sites config
+      - SITES_CONFIG=/app/sites.yaml
+
+      # Cache
+      - CACHE_TTL_SEC=${PORTAL_CACHE_TTL:-60}
+      - REFRESH_TOKEN=${PORTAL_REFRESH_TOKEN:-}
+
+      # Security (optional)
+      - ALLOWED_IPS=${PORTAL_ALLOWED_IPS:-}
+    volumes:
+      # Sites configuration
+      - /data/opencloud_httpd/sites.yaml:/app/sites.yaml:ro
+      # Static assets (optional custom CSS/JS)
+      - /data/opencloud_httpd/static:/app/static:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.portal.entrypoints=https"
+      - "traefik.http.routers.portal.rule=Host(`${PORTAL_DOMAIN:-intranet.brandis.eu}`)"
+      - "traefik.http.routers.portal.tls.certresolver=http"
+      - "traefik.http.services.portal.loadbalancer.server.port=8080"
+    logging:
+      driver: ${LOG_DRIVER:-local}
+    restart: always

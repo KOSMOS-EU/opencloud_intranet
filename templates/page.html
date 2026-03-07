@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.PageTitle}} - {{.SiteName}}</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+    {{if .CustomCSS}}<style>{{.CustomCSS}}</style>{{end}}
+</head>
+<body>
+    <header class="site-header">
+        {{if .LogoURL}}<img src="{{.LogoURL}}" alt="{{.SiteName}}" class="site-logo">{{end}}
+        <h1>{{.SiteName}}</h1>
+        {{if .SiteSubtitle}}<p class="site-subtitle">{{.SiteSubtitle}}</p>{{end}}
+    </header>
+
+    <nav class="main-nav">
+        {{range .NavItems}}
+        <a href="{{.Path}}"{{if .Active}} class="active"{{end}}>{{.Title}}</a>
+        {{end}}
+    </nav>
+
+    <div class="layout">
+        {{if .ShowSidebar}}
+        <aside class="sidebar">
+            <nav class="sidebar-nav">
+                {{template "navtree" .NavTree}}
+            </nav>
+        </aside>
+        {{end}}
+
+        <main class="content">
+            {{if .Breadcrumbs}}
+            <nav class="breadcrumbs">
+                {{range $i, $bc := .Breadcrumbs}}{{if $i}} &raquo; {{end}}<a href="{{$bc.Path}}">{{$bc.Title}}</a>{{end}}
+            </nav>
+            {{end}}
+
+            <article>
+                {{if .ShowTOC}}
+                <div class="toc">
+                    <h2>Inhalt</h2>
+                    <div class="toc-content"></div>
+                </div>
+                {{end}}
+
+                {{.Content}}
+            </article>
+        </main>
+    </div>
+
+    <footer class="site-footer">
+        {{if .FooterHTML}}{{.FooterHTML}}{{end}}
+    </footer>
+
+    <script defer src="/static/js/main.js"></script>
+</body>
+</html>
+
+{{define "navtree"}}
+{{range .}}
+<div class="nav-item{{if .Active}} active{{end}}{{if .Children}} has-children{{end}}">
+    <a href="{{.Path}}">{{.Title}}</a>
+    {{if .Children}}
+    <div class="nav-children">
+        {{template "navtree" .Children}}
+    </div>
+    {{end}}
+</div>
+{{end}}
+{{end}}
