@@ -40,8 +40,12 @@ services:
     volumes:
       # Sites configuration
       - /data/opencloud_httpd/sites.yaml:/app/sites.yaml:ro
-      # Static assets (optional custom CSS/JS)
+      # Static assets
       - /data/opencloud_httpd/static:/app/static:ro
+      # Templates
+      - /data/opencloud_httpd/templates:/app/templates:ro
+      # Site-specific templates and assets
+      - /data/opencloud_httpd/sites:/app/sites:ro
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.portal.entrypoints=https"

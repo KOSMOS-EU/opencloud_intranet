@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -23,6 +25,7 @@ type siteContext struct {
 	site         *config.Site
 	treeCache    *webdav.TreeCache
 	contentCache *webdav.ContentCache
+	templates    *tmpl.Engine
 }
 
 // Service implements the portal HTTP service
@@ -54,11 +57,27 @@ func New(opts ...Option) (*Service, error) {
 	if options.Sites != nil {
 		for i := range options.Sites.Sites {
 			site := &options.Sites.Sites[i]
-			siteMap[site.Domain] = &siteContext{
+			ctx := &siteContext{
 				site:         site,
 				treeCache:    webdav.NewTreeCache(webdavClient, site.PublicLink, ttl, options.Logger),
 				contentCache: webdav.NewContentCache(ttl),
 			}
+
+			// Load site-specific templates if available
+			if site.SiteID != "" {
+				siteTemplateDir := filepath.Join("sites", site.SiteID, "templates")
+				if _, err := os.Stat(siteTemplateDir); err == nil {
+					siteEngine, err := tmpl.NewEngine(siteTemplateDir, options.Logger)
+					if err != nil {
+						options.Logger.Warn().Err(err).Str("site", site.SiteID).Msg("failed to load site templates")
+					} else {
+						ctx.templates = siteEngine
+						options.Logger.Info().Str("site", site.SiteID).Msg("loaded site-specific templates")
+					}
+				}
+			}
+
+			siteMap[site.Domain] = ctx
 		}
 	}
 
@@ -101,9 +120,8 @@ func (s *Service) setupMiddleware() {
 }
 
 func (s *Service) setupRoutes() {
-	// Static assets
-	s.mux.Handle("/static/*", http.StripPrefix("/static/",
-		http.FileServer(http.Dir("./static"))))
+	// Static assets - site-specific with fallback
+	s.mux.Get("/static/*", s.handleStatic)
 
 	// Health endpoint
 	s.mux.Get("/_health", s.handleHealth)
@@ -156,6 +174,31 @@ func (s *Service) getSiteContext(host string) *siteContext {
 func (s *Service) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+func (s *Service) handleStatic(w http.ResponseWriter, r *http.Request) {
+	// Extract the file path from URL
+	filePath := strings.TrimPrefix(r.URL.Path, "/static/")
+
+	siteCtx := s.getSiteContext(r.Host)
+
+	// Try site-specific static file first
+	if siteCtx != nil && siteCtx.site.SiteID != "" {
+		siteStaticPath := filepath.Join("sites", siteCtx.site.SiteID, "static", filePath)
+		if _, err := os.Stat(siteStaticPath); err == nil {
+			http.ServeFile(w, r, siteStaticPath)
+			return
+		}
+	}
+
+	// Fallback to default static directory
+	defaultStaticPath := filepath.Join("static", filePath)
+	if _, err := os.Stat(defaultStaticPath); err == nil {
+		http.ServeFile(w, r, defaultStaticPath)
+		return
+	}
+
+	http.NotFound(w, r)
 }
 
 func (s *Service) handleSitemap(w http.ResponseWriter, r *http.Request) {
@@ -319,8 +362,14 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Try template engine first
-	if s.templates != nil {
+	// Choose template engine: site-specific or default
+	templateEngine := siteCtx.templates
+	if templateEngine == nil {
+		templateEngine = s.templates
+	}
+
+	// Try template engine
+	if templateEngine != nil {
 		data := &tmpl.PageData{
 			SiteName:     siteName,
 			SiteSubtitle: siteCtx.site.SiteSubtitle,
@@ -330,10 +379,9 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 			PageTitle:    pageTitle,
 			Content:      template.HTML(page.HTML),
 			NavItems:     navItems,
-			ShowTOC:      true, // TOC is client-side generated
 		}
 
-		html, err := s.templates.RenderPage(data)
+		html, err := templateEngine.RenderPage(data)
 		if err != nil {
 			s.logger.Error().Err(err).Msg("template render failed, using fallback")
 		} else {

@@ -68,6 +68,7 @@ type Security struct {
 // Site represents a single site configuration (from sites.yaml)
 type Site struct {
 	Domain       string `yaml:"domain"`
+	SiteID       string `yaml:"site_id"`       // Site identifier for templates/static (e.g., "brandis_eu")
 	PublicLink   string `yaml:"public_link"`   // Public link token (e.g., "rpcUFRYJlvSDTgE")
 	BasePath     string `yaml:"base_path"`     // Optional subdirectory in the share
 	SiteName     string `yaml:"site_name"`

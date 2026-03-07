@@ -158,7 +158,12 @@ func (t *TreeCache) buildTree(ctx context.Context, dirPath string, parent *NavNo
 			if name == "index" {
 				// index.md belongs to parent directory
 				node.HasIndex = true
-				node.Title = "Index" // Will be updated from frontmatter later
+				// Use directory name as title (capitalized)
+				if node.Name != "root" && node.Name != "" {
+					node.Title = strings.Title(node.Name)
+				} else {
+					node.Title = "Start"
+				}
 				node.ETag = file.ETag
 				continue
 			}

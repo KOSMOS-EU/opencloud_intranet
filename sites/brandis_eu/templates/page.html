@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.PageTitle}} - {{.SiteName}}</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+    {{if .CustomCSS}}<style>{{.CustomCSS}}</style>{{end}}
+</head>
+<body>
+    <!-- Top Bar -->
+    <div class="top-bar">
+        <div class="top-bar-inner">
+            <a href="/veranstaltungen">Veranstaltungen</a>
+            <a href="/stellenangebote">Stellenangebote</a>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="site-header">
+        <div class="header-inner">
+            <div class="site-branding">
+                {{if .LogoURL}}
+                <a href="/"><img src="{{.LogoURL}}" alt="{{.SiteName}}" class="site-logo"></a>
+                {{if .SiteSubtitle}}<p class="site-subtitle">{{.SiteSubtitle}}</p>{{end}}
+                {{else}}
+                <div>
+                    <h1>{{.SiteName}}</h1>
+                    {{if .SiteSubtitle}}<p class="site-subtitle">{{.SiteSubtitle}}</p>{{end}}
+                </div>
+                {{end}}
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Navigation -->
+    <nav class="main-nav">
+        <button class="nav-toggle" aria-expanded="false">☰ Menü</button>
+        <div class="main-nav-inner">
+            <div class="nav-item">
+                <a href="/">Start</a>
+            </div>
+            {{range .NavItems}}
+            <div class="nav-item{{if .Active}} active{{end}}">
+                <a href="{{.Path}}">{{.Title}}</a>
+                {{if .Children}}
+                <div class="dropdown">
+                    {{range .Children}}
+                    <a href="{{.Path}}">{{.Title}}</a>
+                    {{end}}
+                </div>
+                {{end}}
+            </div>
+            {{end}}
+        </div>
+    </nav>
+
+    <!-- Page Content -->
+    <div class="page-wrapper">
+        <div class="layout">
+            {{if .ShowSidebar}}
+            <aside class="sidebar">
+                <nav class="sidebar-nav">
+                    <div class="nav-title">Navigation</div>
+                    {{template "navtree" .NavTree}}
+                </nav>
+            </aside>
+            {{end}}
+
+            <main class="content">
+                {{if .Breadcrumbs}}
+                <nav class="breadcrumbs">
+                    {{range $i, $bc := .Breadcrumbs}}{{if $i}}<span class="separator">›</span>{{end}}<a href="{{$bc.Path}}">{{$bc.Title}}</a>{{end}}
+                </nav>
+                {{end}}
+
+                <article>
+                    {{.Content}}
+                </article>
+            </main>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+        {{if .FooterHTML}}{{.FooterHTML}}{{else}}
+        <div class="footer-main">
+            <div class="footer-section">
+                <h3>Kontakt</h3>
+                <p>Stadt Brandis</p>
+                <p>Markt 1</p>
+                <p>04821 Brandis</p>
+            </div>
+            <div class="footer-section">
+                <h3>Schnellzugriff</h3>
+                <ul>
+                    <li><a href="/">Startseite</a></li>
+                    <li><a href="/it">IT-Service</a></li>
+                    <li><a href="/dokumente">Dokumente</a></li>
+                </ul>
+            </div>
+            <div class="footer-section">
+                <h3>Rechtliches</h3>
+                <ul>
+                    <li><a href="/impressum">Impressum</a></li>
+                    <li><a href="/datenschutz">Datenschutz</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            © 2025 {{.SiteName}}
+        </div>
+        {{end}}
+    </footer>
+
+    <script defer src="/static/js/main.js"></script>
+</body>
+</html>
+
+{{define "navtree"}}
+{{range .}}
+<div class="nav-item{{if .Active}} active{{end}}{{if .Children}} has-children{{end}}">
+    <a href="{{.Path}}">{{.Title}}</a>
+    {{if .Children}}
+    <div class="nav-children">
+        {{template "navtree" .Children}}
+    </div>
+    {{end}}
+</div>
+{{end}}
+{{end}}

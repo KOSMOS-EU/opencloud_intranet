@@ -31,9 +31,10 @@ RUN apk add --no-cache ca-certificates
 # Copy binary
 COPY --from=builder /build/portal /app/portal
 
-# Copy static assets and templates
+# Copy static assets, templates, and site-specific files
 COPY static/ /app/static/
 COPY templates/ /app/templates/
+COPY sites/ /app/sites/
 COPY sites.yaml /app/sites.yaml
 
 # Create non-root user
