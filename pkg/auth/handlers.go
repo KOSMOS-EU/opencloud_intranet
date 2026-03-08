@@ -1,10 +1,14 @@
 package auth
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -18,6 +22,14 @@ type Handler struct {
 	oidcClients map[string]*OIDCClient // keyed by domain
 	graphClient *GraphClient
 	siteConfigs map[string]*SiteAuthConfig // keyed by domain
+	stateKey    []byte                     // for encrypting state
+}
+
+// stateData holds the data we encrypt into the OIDC state parameter
+type stateData struct {
+	Nonce     string `json:"n"`
+	ReturnURL string `json:"r"`
+	Timestamp int64  `json:"t"`
 }
 
 // NewHandler creates a new auth handler
@@ -25,13 +37,18 @@ func NewHandler(
 	logger zerolog.Logger,
 	sessions *SessionManager,
 	graphClient *GraphClient,
+	sessionSecret string,
 ) *Handler {
+	// Derive state encryption key from session secret
+	hash := sha256.Sum256([]byte(sessionSecret + "-state-key"))
+
 	return &Handler{
 		logger:      logger,
 		sessions:    sessions,
 		oidcClients: make(map[string]*OIDCClient),
 		graphClient: graphClient,
 		siteConfigs: make(map[string]*SiteAuthConfig),
+		stateKey:    hash[:],
 	}
 }
 
@@ -58,34 +75,24 @@ func (h *Handler) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Generate state for CSRF protection
-	state := generateState()
-
-	// Store return URL in cookie
+	// Get return URL
 	returnURL := r.URL.Query().Get("return")
 	if returnURL == "" {
 		returnURL = "/"
 	}
 
-	// Set temporary cookies for callback
-	http.SetCookie(w, &http.Cookie{
-		Name:     "auth_return",
-		Value:    url.QueryEscape(returnURL),
-		Path:     "/",
-		MaxAge:   300, // 5 minutes
-		HttpOnly: true,
-		Secure:   r.TLS != nil,
-		SameSite: http.SameSiteLaxMode,
+	// Create encrypted state containing nonce and return URL
+	// This avoids relying on cookies which may be blocked
+	state, err := h.encryptState(&stateData{
+		Nonce:     generateNonce(),
+		ReturnURL: returnURL,
+		Timestamp: time.Now().Unix(),
 	})
-	http.SetCookie(w, &http.Cookie{
-		Name:     "auth_state",
-		Value:    state,
-		Path:     "/",
-		MaxAge:   300,
-		HttpOnly: true,
-		Secure:   r.TLS != nil,
-		SameSite: http.SameSiteLaxMode,
-	})
+	if err != nil {
+		h.logger.Error().Err(err).Msg("failed to encrypt state")
+		http.Error(w, "Internal error", http.StatusInternalServerError)
+		return
+	}
 
 	// Redirect to OpenCloud login
 	authURL := client.AuthURL(state)
@@ -113,17 +120,26 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Verify state
-	stateCookie, err := r.Cookie("auth_state")
-	if err != nil || stateCookie.Value != r.URL.Query().Get("state") {
-		h.logger.Warn().Msg("OIDC state mismatch")
+	// Decrypt and verify state (contains nonce + return URL)
+	urlState := r.URL.Query().Get("state")
+	stateInfo, err := h.decryptState(urlState)
+	if err != nil {
+		h.logger.Warn().Err(err).Msg("failed to decrypt OIDC state")
 		http.Error(w, "Invalid state - please try again", http.StatusBadRequest)
+		return
+	}
+
+	// Check state is not too old (5 minutes)
+	if time.Now().Unix()-stateInfo.Timestamp > 300 {
+		h.logger.Warn().Int64("timestamp", stateInfo.Timestamp).Msg("OIDC state expired")
+		http.Error(w, "Login expired - please try again", http.StatusBadRequest)
 		return
 	}
 
 	// Exchange code for tokens
 	code := r.URL.Query().Get("code")
 	if code == "" {
+		noCacheHeaders(w)
 		http.Error(w, "Missing authorization code", http.StatusBadRequest)
 		return
 	}
@@ -131,7 +147,31 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 	token, err := client.Exchange(r.Context(), code)
 	if err != nil {
 		h.logger.Error().Err(err).Msg("token exchange failed")
-		http.Error(w, "Authentication failed", http.StatusUnauthorized)
+		noCacheHeaders(w)
+		// Show user-friendly error page for token exchange failures
+		// (usually happens when reloading the callback URL)
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write([]byte(`<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Anmeldung fehlgeschlagen</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 600px; margin: 100px auto; padding: 20px; }
+        h1 { color: #c00; }
+        .info { background: #f5f5f5; padding: 15px; border-radius: 5px; margin: 20px 0; }
+        a { color: #0066cc; }
+    </style>
+</head>
+<body>
+    <h1>Anmeldung fehlgeschlagen</h1>
+    <div class="info">
+        <p>Die Anmeldung konnte nicht abgeschlossen werden.</p>
+        <p>Dies passiert häufig, wenn die Seite neu geladen wird.</p>
+    </div>
+    <p><a href="/_auth/login">Erneut anmelden</a> | <a href="/">Zur Startseite</a></p>
+</body>
+</html>`))
 		return
 	}
 
@@ -185,11 +225,9 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 				Str("user", claims.Email).
 				Strs("userGroups", groups).
 				Strs("requiredGroups", siteConfig.RequiredGroups).
-				Msg("login denied - not in required group")
+				Msg("authorization denied - not in required group")
 
-			// Clear temp cookies
-			clearTempCookies(w)
-
+			noCacheHeaders(w)
 			w.WriteHeader(http.StatusForbidden)
 			w.Write([]byte(`<!DOCTYPE html>
 <html lang="de">
@@ -248,16 +286,11 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		Str("host", host).
 		Msg("user logged in")
 
-	// Get return URL
-	returnURL := "/"
-	if cookie, err := r.Cookie("auth_return"); err == nil {
-		if decoded, err := url.QueryUnescape(cookie.Value); err == nil && decoded != "" {
-			returnURL = decoded
-		}
+	// Get return URL from decrypted state
+	returnURL := stateInfo.ReturnURL
+	if returnURL == "" {
+		returnURL = "/"
 	}
-
-	// Clear temp cookies
-	clearTempCookies(w)
 
 	// Redirect to original URL
 	http.Redirect(w, r, returnURL, http.StatusFound)
@@ -298,8 +331,8 @@ func (h *Handler) HandleUserInfo(w http.ResponseWriter, r *http.Request) {
 
 // Helper functions
 
-func generateState() string {
-	b := make([]byte, 32)
+func generateNonce() string {
+	b := make([]byte, 16)
 	rand.Read(b)
 	return base64.URLEncoding.EncodeToString(b)
 }
@@ -311,17 +344,70 @@ func stripPort(host string) string {
 	return host
 }
 
-func clearTempCookies(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{
-		Name:   "auth_return",
-		Value:  "",
-		Path:   "/",
-		MaxAge: -1,
-	})
-	http.SetCookie(w, &http.Cookie{
-		Name:   "auth_state",
-		Value:  "",
-		Path:   "/",
-		MaxAge: -1,
-	})
+// encryptState encrypts state data into a URL-safe string
+func (h *Handler) encryptState(data *stateData) (string, error) {
+	plaintext, err := json.Marshal(data)
+	if err != nil {
+		return "", err
+	}
+
+	block, err := aes.NewCipher(h.stateKey)
+	if err != nil {
+		return "", err
+	}
+
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", err
+	}
+
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", err
+	}
+
+	ciphertext := gcm.Seal(nonce, nonce, plaintext, nil)
+	return base64.URLEncoding.EncodeToString(ciphertext), nil
+}
+
+// decryptState decrypts a state string back to state data
+func (h *Handler) decryptState(encrypted string) (*stateData, error) {
+	ciphertext, err := base64.URLEncoding.DecodeString(encrypted)
+	if err != nil {
+		return nil, err
+	}
+
+	block, err := aes.NewCipher(h.stateKey)
+	if err != nil {
+		return nil, err
+	}
+
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+
+	if len(ciphertext) < gcm.NonceSize() {
+		return nil, err
+	}
+
+	nonce, ciphertext := ciphertext[:gcm.NonceSize()], ciphertext[gcm.NonceSize():]
+	plaintext, err := gcm.Open(nil, nonce, ciphertext, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	var data stateData
+	if err := json.Unmarshal(plaintext, &data); err != nil {
+		return nil, err
+	}
+
+	return &data, nil
+}
+
+// noCacheHeaders sets headers to prevent caching of error pages
+func noCacheHeaders(w http.ResponseWriter) {
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("Expires", "0")
 }

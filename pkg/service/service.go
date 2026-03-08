@@ -124,7 +124,7 @@ func New(opts ...Option) (*Service, error) {
 		graphClient := auth.NewGraphClient(options.Config.OpenCloud.BaseURL)
 
 		// Create auth handler
-		svc.authHandler = auth.NewHandler(options.Logger, svc.sessions, graphClient)
+		svc.authHandler = auth.NewHandler(options.Logger, svc.sessions, graphClient, options.Config.Auth.SessionSecret)
 
 		// Register OIDC clients for sites that need auth
 		for domain, siteCtx := range siteMap {

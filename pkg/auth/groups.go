@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 
+	"github.com/rs/zerolog/log"
 	"golang.org/x/oauth2"
 )
 
@@ -34,14 +36,25 @@ type MemberOfResponse struct {
 	Value []GraphGroup `json:"value"`
 }
 
-// GetUserGroups fetches groups via /graph/v1.0/me/memberOf
+// GraphMeResponse is the /graph/v1.0/me response
+type GraphMeResponse struct {
+	ID                string   `json:"id"`
+	DisplayName       string   `json:"displayName"`
+	Mail              string   `json:"mail"`
+	MemberOf          []GraphGroup `json:"memberOf"`
+	// Groups might also be returned as groupMemberships
+	GroupMemberships  []GraphGroup `json:"groupMemberships"`
+}
+
+// GetUserGroups fetches groups via Graph API /me endpoint
 func (gc *GraphClient) GetUserGroups(ctx context.Context, tokenSource oauth2.TokenSource) ([]string, error) {
 	token, err := tokenSource.Token()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get token: %w", err)
 	}
 
-	url := gc.baseURL + "/graph/v1.0/me/memberOf"
+	// Use Graph API /me endpoint with $expand to get memberOf
+	url := gc.baseURL + "/graph/v1.0/me?$expand=memberOf"
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
@@ -52,23 +65,37 @@ func (gc *GraphClient) GetUserGroups(ctx context.Context, tokenSource oauth2.Tok
 
 	resp, err := gc.httpClient.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("graph API request failed: %w", err)
+		return nil, fmt.Errorf("graph request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("graph API returned status %d", resp.StatusCode)
+	// Read body for debugging
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read graph response: %w", err)
 	}
 
-	var result MemberOfResponse
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+	log.Debug().Str("graph_me_response", string(body)).Int("status", resp.StatusCode).Msg("graph /me raw response")
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("graph returned status %d", resp.StatusCode)
+	}
+
+	var result GraphMeResponse
+	if err := json.Unmarshal(body, &result); err != nil {
 		return nil, fmt.Errorf("failed to decode graph response: %w", err)
 	}
 
-	groups := make([]string, len(result.Value))
-	for i, g := range result.Value {
-		groups[i] = g.DisplayName
+	// Collect groups from both fields
+	groups := make([]string, 0)
+	for _, g := range result.MemberOf {
+		groups = append(groups, g.DisplayName)
 	}
+	for _, g := range result.GroupMemberships {
+		groups = append(groups, g.DisplayName)
+	}
+
+	log.Debug().Strs("groups", groups).Msg("parsed groups from graph /me")
 
 	return groups, nil
 }
