@@ -11,8 +11,17 @@
     <!-- Top Bar -->
     <div class="top-bar">
         <div class="top-bar-inner">
-            <a href="/veranstaltungen">Veranstaltungen</a>
-            <a href="/stellenangebote">Stellenangebote</a>
+            <div class="top-bar-links">
+                <a href="/veranstaltungen">Veranstaltungen</a>
+                <a href="/stellenangebote">Stellenangebote</a>
+            </div>
+            <div class="top-bar-user">
+                {{if .User.LoggedIn}}
+                <span class="user-info">{{.User.DisplayName}}{{if .User.SessionExpiry}} · ⏱ {{.User.SessionExpiry}}{{end}}</span>
+                {{else}}
+                <a href="{{.AuthURL}}" class="login-link">Anmelden</a>
+                {{end}}
+            </div>
         </div>
     </div>
 
@@ -28,15 +37,6 @@
                     <h1>{{.SiteName}}</h1>
                     {{if .SiteSubtitle}}<p class="site-subtitle">{{.SiteSubtitle}}</p>{{end}}
                 </div>
-                {{end}}
-            </div>
-            <div class="header-user">
-                {{if .User.LoggedIn}}
-                <span class="user-name">{{.User.DisplayName}}</span>
-                {{if .User.SessionExpiry}}<span class="session-expiry" title="Session gültig bis">⏱ {{.User.SessionExpiry}}</span>{{end}}
-                <a href="{{.LogoutURL}}" class="logout-link">Abmelden</a>
-                {{else}}
-                <a href="{{.AuthURL}}" class="login-link">Anmelden</a>
                 {{end}}
             </div>
         </div>
