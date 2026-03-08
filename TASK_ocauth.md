@@ -784,26 +784,70 @@ func (s *Service) authMiddleware(next http.Handler) http.Handler {
 
 ### OIDC Client registrieren
 
-```bash
-# Secret generieren
-OIDC_CLIENT_SECRET=$(openssl rand -hex 32)
+**WICHTIG:** Alle Standard-Clients (web, desktop, mobile) müssen mit aufgelistet werden!
+Wenn nur der Portal-Client konfiguriert wird, werden die anderen deaktiviert.
 
-# In OpenCloud konfigurieren (ocis.yaml oder ENV)
-```
+In `/data/opencloud_full/config/opencloud.yaml`:
 
 ```yaml
-# oCIS Konfiguration
-web:
-  oidc:
-    clients:
-      - id: "portal"
-        name: "Intranet Portal"
-        secret: "${OIDC_CLIENT_SECRET}"
-        redirect_uris:
-          - "https://intranet.brandis.eu/_auth/callback"
-          - "https://docs.brandis.eu/_auth/callback"
-          - "https://portal.brandis.eu/_auth/callback"
-        trusted: true
+idp:
+  clients:
+    # Standard-Clients (MÜSSEN alle aufgelistet werden!)
+    - id: web
+      name: OpenCloud Web App
+      trusted: true
+      secret: ""
+      redirect_uris:
+        - https://cloud.brandis.eu/
+        - https://cloud.brandis.eu/oidc-callback.html
+        - https://cloud.brandis.eu/oidc-silent-redirect.html
+      origins:
+        - https://cloud.brandis.eu
+
+    - id: OpenCloudDesktop
+      name: OpenCloud Desktop Client
+      trusted: false
+      secret: ""
+      redirect_uris:
+        - http://127.0.0.1
+        - http://localhost
+      application_type: native
+
+    - id: OpenCloudAndroid
+      name: OpenCloud Android App
+      trusted: false
+      secret: ""
+      redirect_uris:
+        - oc://android.opencloud.eu
+      application_type: native
+
+    - id: OpenCloudIOS
+      name: OpenCloud iOS App
+      trusted: false
+      secret: ""
+      redirect_uris:
+        - oc://ios.opencloud.eu
+      application_type: native
+
+    # NEU: Portal Client
+    - id: portal
+      name: Intranet Portal
+      trusted: true
+      secret: "HIER_SECRET_EINTRAGEN"  # openssl rand -hex 32
+      redirect_uris:
+        - https://intranet.brandis.eu/_auth/callback
+        - https://docs.brandis.eu/_auth/callback
+      post_logout_redirect_uris:
+        - https://intranet.brandis.eu/
+        - https://docs.brandis.eu/
+      origins:
+        - https://intranet.brandis.eu
+        - https://docs.brandis.eu
+```
+
+Nach Änderung OpenCloud neustarten:
+```bash
+cd /data/opencloud_full && docker compose restart opencloud
 ```
 
 ---
