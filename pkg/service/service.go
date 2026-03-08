@@ -496,6 +496,19 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 
 	// Try template engine
 	if templateEngine != nil {
+		// Get user info from session (if available)
+		var userInfo tmpl.UserInfo
+		if s.sessions != nil {
+			if sessionData, err := s.sessions.Get(r); err == nil && sessionData != nil {
+				userInfo.LoggedIn = true
+				userInfo.DisplayName = sessionData.DisplayName
+				userInfo.Email = sessionData.Email
+				// Calculate session expiry
+				expiry := sessionData.CreatedAt.Add(time.Duration(s.sessions.MaxAge()) * time.Second)
+				userInfo.SessionExpiry = expiry.Format("15:04")
+			}
+		}
+
 		data := &tmpl.PageData{
 			SiteName:     siteName,
 			SiteSubtitle: siteCtx.site.SiteSubtitle,
@@ -505,6 +518,9 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 			PageTitle:    pageTitle,
 			Content:      template.HTML(page.HTML),
 			NavItems:     navItems,
+			User:         userInfo,
+			AuthURL:      "/_auth/login?return=" + r.URL.Path,
+			LogoutURL:    "/_auth/logout",
 		}
 
 		html, err := templateEngine.RenderPage(data)

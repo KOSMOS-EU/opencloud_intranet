@@ -115,3 +115,8 @@ func (sm *SessionManager) Touch(w http.ResponseWriter, r *http.Request) error {
 
 	return nil
 }
+
+// MaxAge returns the session max age in seconds
+func (sm *SessionManager) MaxAge() int {
+	return sm.maxAge
+}

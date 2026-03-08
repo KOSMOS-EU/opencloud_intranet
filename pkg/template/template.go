@@ -24,6 +24,14 @@ type Breadcrumb struct {
 	Title string
 }
 
+// UserInfo contains user data for display
+type UserInfo struct {
+	LoggedIn      bool
+	DisplayName   string
+	Email         string
+	SessionExpiry string // Formatted expiry time
+}
+
 // PageData contains all data for rendering a page
 type PageData struct {
 	// Site info
@@ -43,6 +51,11 @@ type PageData struct {
 	Breadcrumbs []Breadcrumb
 	ShowSidebar bool
 	ShowTOC     bool
+
+	// User info (auth)
+	User     UserInfo
+	AuthURL  string // /_auth/login
+	LogoutURL string // /_auth/logout
 }
 
 // Engine handles HTML template rendering

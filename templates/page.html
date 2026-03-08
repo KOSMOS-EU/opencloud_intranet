@@ -9,9 +9,22 @@
 </head>
 <body>
     <header class="site-header">
-        {{if .LogoURL}}<img src="{{.LogoURL}}" alt="{{.SiteName}}" class="site-logo">{{end}}
-        <h1>{{.SiteName}}</h1>
-        {{if .SiteSubtitle}}<p class="site-subtitle">{{.SiteSubtitle}}</p>{{end}}
+        <div class="header-branding">
+            {{if .LogoURL}}<img src="{{.LogoURL}}" alt="{{.SiteName}}" class="site-logo">{{end}}
+            <div class="header-text">
+                <h1>{{.SiteName}}</h1>
+                {{if .SiteSubtitle}}<p class="site-subtitle">{{.SiteSubtitle}}</p>{{end}}
+            </div>
+        </div>
+        <div class="header-user">
+            {{if .User.LoggedIn}}
+            <span class="user-name">{{.User.DisplayName}}</span>
+            {{if .User.SessionExpiry}}<span class="session-expiry" title="Session gültig bis">⏱ {{.User.SessionExpiry}}</span>{{end}}
+            <a href="{{.LogoutURL}}" class="logout-link">Abmelden</a>
+            {{else}}
+            <a href="{{.AuthURL}}" class="login-link">Anmelden</a>
+            {{end}}
+        </div>
     </header>
 
     <nav class="main-nav">
