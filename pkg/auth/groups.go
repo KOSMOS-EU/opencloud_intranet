@@ -38,16 +38,22 @@ type MemberOfResponse struct {
 
 // GraphMeResponse is the /graph/v1.0/me response
 type GraphMeResponse struct {
-	ID                string   `json:"id"`
-	DisplayName       string   `json:"displayName"`
-	Mail              string   `json:"mail"`
+	ID                string       `json:"id"`
+	DisplayName       string       `json:"displayName"`
+	Mail              string       `json:"mail"`
 	MemberOf          []GraphGroup `json:"memberOf"`
-	// Groups might also be returned as groupMemberships
 	GroupMemberships  []GraphGroup `json:"groupMemberships"`
 }
 
-// GetUserGroups fetches groups via Graph API /me endpoint
-func (gc *GraphClient) GetUserGroups(ctx context.Context, tokenSource oauth2.TokenSource) ([]string, error) {
+// GraphUserInfo contains user info from Graph API
+type GraphUserInfo struct {
+	DisplayName string
+	Email       string
+	Groups      []string
+}
+
+// GetUserInfo fetches user info and groups via Graph API /me endpoint
+func (gc *GraphClient) GetUserInfo(ctx context.Context, tokenSource oauth2.TokenSource) (*GraphUserInfo, error) {
 	token, err := tokenSource.Token()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get token: %w", err)
@@ -95,9 +101,17 @@ func (gc *GraphClient) GetUserGroups(ctx context.Context, tokenSource oauth2.Tok
 		groups = append(groups, g.DisplayName)
 	}
 
-	log.Debug().Strs("groups", groups).Msg("parsed groups from graph /me")
+	log.Debug().
+		Str("displayName", result.DisplayName).
+		Str("mail", result.Mail).
+		Strs("groups", groups).
+		Msg("parsed user info from graph /me")
 
-	return groups, nil
+	return &GraphUserInfo{
+		DisplayName: result.DisplayName,
+		Email:       result.Mail,
+		Groups:      groups,
+	}, nil
 }
 
 // CheckMembership checks if user is in required groups

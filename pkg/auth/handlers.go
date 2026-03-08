@@ -198,19 +198,47 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get groups - first try from claims, then from Graph API
-	groups := claims.Groups
-	if len(groups) == 0 && siteConfig != nil && len(siteConfig.RequiredGroups) > 0 {
-		// Fetch groups from Graph API
-		if h.graphClient != nil {
-			tokenSource := client.TokenSource(r.Context(), token)
-			apiGroups, err := h.graphClient.GetUserGroups(r.Context(), tokenSource)
-			if err != nil {
-				h.logger.Warn().Err(err).Msg("failed to fetch groups from Graph API")
-			} else {
-				groups = apiGroups
-			}
+	h.logger.Debug().
+		Str("email", claims.Email).
+		Str("name", claims.Name).
+		Str("preferred_username", claims.PreferredUsername).
+		Msg("parsed ID token claims")
+
+	// Get user info (name, email, groups) from Graph API
+	// OpenCloud ID tokens don't include these claims
+	var userInfo *GraphUserInfo
+	if h.graphClient != nil {
+		tokenSource := client.TokenSource(r.Context(), token)
+		info, err := h.graphClient.GetUserInfo(r.Context(), tokenSource)
+		if err != nil {
+			h.logger.Warn().Err(err).Msg("failed to fetch user info from Graph API")
+		} else {
+			userInfo = info
 		}
+	}
+
+	// Use Graph API data, fallback to ID token claims
+	displayName := ""
+	email := claims.Email
+	var groups []string
+
+	if userInfo != nil {
+		displayName = userInfo.DisplayName
+		if userInfo.Email != "" {
+			email = userInfo.Email
+		}
+		groups = userInfo.Groups
+	}
+
+	// Fallbacks for display name
+	if displayName == "" {
+		displayName = claims.Name
+	}
+	if displayName == "" {
+		displayName = claims.PreferredUsername
+	}
+	if displayName == "" {
+		displayName = email
 	}
 
 	// Check group membership BEFORE creating session
@@ -222,7 +250,7 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 
 		if !CheckMembership(groups, siteConfig.RequiredGroups, mode) {
 			h.logger.Info().
-				Str("user", claims.Email).
+				Str("user", email).
 				Strs("userGroups", groups).
 				Strs("requiredGroups", siteConfig.RequiredGroups).
 				Msg("authorization denied - not in required group")
@@ -242,7 +270,7 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 </head>
 <body>
     <h1>Zugriff verweigert</h1>
-    <p>Ihr Konto <strong>` + claims.Email + `</strong> hat nicht die erforderlichen Berechtigungen.</p>
+    <p>Ihr Konto <strong>` + email + `</strong> hat nicht die erforderlichen Berechtigungen.</p>
     <div class="info">
         <p><strong>Erforderliche Gruppen:</strong> ` + strings.Join(siteConfig.RequiredGroups, ", ") + `</p>
         <p><strong>Ihre Gruppen:</strong> ` + strings.Join(groups, ", ") + `</p>
@@ -254,18 +282,9 @@ func (h *Handler) HandleCallback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Create session
-	displayName := claims.Name
-	if displayName == "" {
-		displayName = claims.PreferredUsername
-	}
-	if displayName == "" {
-		displayName = claims.Email
-	}
-
 	sessionData := &SessionData{
 		UserID:       idToken.Subject,
-		Email:        claims.Email,
+		Email:        email,
 		DisplayName:  displayName,
 		Groups:       groups,
 		AccessToken:  token.AccessToken,
