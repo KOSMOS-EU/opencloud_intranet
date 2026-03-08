@@ -1,22 +1,27 @@
 # OpenCloud Intranet Portal
 # Deployment für cloud.brandis.eu
 #
-# Nutzung:
-#   1. Dieses Repo nach /data/opencloud_httpd kopieren
-#   2. Diese Datei nach /data/opencloud_full/portal.yml kopieren
+# Setup:
+#   1. Diese Datei nach /data/opencloud_full/portal.yml kopieren
+#   2. portal-sites.yaml erstellen (siehe sites.yaml als Vorlage)
 #   3. In /data/opencloud_full/.env hinzufügen:
 #      PORTAL=:portal.yml
 #      PORTAL_DOMAIN=intranet.brandis.eu
 #
-#      # Auth (OIDC mit OpenCloud)
+#      # Auth (OIDC mit OpenCloud) - optional
 #      PORTAL_SESSION_SECRET=<openssl rand -hex 32>
 #      PORTAL_OIDC_CLIENT_ID=portal
 #      PORTAL_OIDC_CLIENT_SECRET=<aus OpenCloud>
 #
-#   4. In OpenCloud einen OIDC Client "portal" registrieren:
-#      - Redirect URI: https://intranet.brandis.eu/_auth/callback
+#   4. Optional: In OpenCloud OIDC Client "portal" registrieren
 #   5. DNS: intranet.brandis.eu -> gleiche IP wie cloud.brandis.eu
-#   6. docker compose up -d --build
+#
+# Deployment:
+#   docker pull docker.io/flash7777pods/opencloud_httpd:latest
+#   docker compose up -d portal
+#
+# Config ändern:
+#   nano portal-sites.yaml && docker compose restart portal
 #
 ---
 services:
@@ -53,14 +58,9 @@ services:
       - OIDC_CLIENT_ID=${PORTAL_OIDC_CLIENT_ID:-portal}
       - OIDC_CLIENT_SECRET=${PORTAL_OIDC_CLIENT_SECRET:-}
     volumes:
-      # Sites configuration
-      - /data/opencloud_httpd/sites.yaml:/app/sites.yaml:ro
-      # Static assets
-      - /data/opencloud_httpd/static:/app/static:ro
-      # Templates
-      - /data/opencloud_httpd/templates:/app/templates:ro
-      # Site-specific templates and assets
-      - /data/opencloud_httpd/sites:/app/sites:ro
+      # Runtime-Konfiguration (Sites, Auth, etc.)
+      # Alles andere (static, templates, sites) ist im Image
+      - ./portal-sites.yaml:/app/sites.yaml:ro
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.portal.entrypoints=https"
