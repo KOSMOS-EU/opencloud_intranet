@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.22-alpine AS builder
+FROM docker.io/golang:1.22-alpine AS builder
 
 WORKDIR /build
 
@@ -21,7 +21,7 @@ RUN CGO_ENABLED=0 GOOS=linux go build \
     -o portal ./cmd/portal
 
 # Runtime stage
-FROM alpine:3.19
+FROM docker.io/alpine:3.19
 
 WORKDIR /app
 

@@ -13,9 +13,7 @@
 ---
 services:
   portal:
-    build:
-      context: /data/opencloud_httpd
-      dockerfile: Dockerfile
+    image: docker.io/flash7777pods/opencloud_httpd:latest
     container_name: opencloud-portal
     networks:
       opencloud-net:

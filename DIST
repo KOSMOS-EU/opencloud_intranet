@@ -1,0 +1,16 @@
+
+#HOST=cloud.xwork.cloud
+HOST=cloud.brandis.eu
+#HOST=cloud.school.parthe.cloud
+
+#APP=nu
+#APP=brandis
+#APP=partheschool
+
+DOCKER_REGISTRY=docker.io
+DOCKER_NS=flash7777pods
+IMAGE=opencloud_httpd
+SERVICES=.
+
+#deploy
+INSTANCE=opencloud_full-opencloud-1
