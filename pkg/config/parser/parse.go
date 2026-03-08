@@ -56,4 +56,29 @@ func ParseConfig(cfg *config.Config) {
 	if v := os.Getenv("SITES_CONFIG"); v != "" {
 		cfg.SitesConfig = v
 	}
+
+	// Authentication
+	if v := os.Getenv("SESSION_SECRET"); v != "" {
+		cfg.Auth.SessionSecret = v
+	}
+	if v := os.Getenv("SESSION_MAX_AGE"); v != "" {
+		if maxAge, err := strconv.Atoi(v); err == nil {
+			cfg.Auth.SessionMaxAge = maxAge
+		}
+	}
+	if v := os.Getenv("SESSION_SLIDING"); v != "" {
+		cfg.Auth.SessionSliding = v == "true" || v == "1"
+	}
+	if v := os.Getenv("COOKIE_SECURE"); v != "" {
+		cfg.Auth.CookieSecure = v == "true" || v == "1"
+	}
+	if v := os.Getenv("OIDC_ISSUER"); v != "" {
+		cfg.Auth.OIDCIssuer = v
+	}
+	if v := os.Getenv("OIDC_CLIENT_ID"); v != "" {
+		cfg.Auth.OIDCClientID = v
+	}
+	if v := os.Getenv("OIDC_CLIENT_SECRET"); v != "" {
+		cfg.Auth.OIDCClientSecret = v
+	}
 }

@@ -1,15 +1,39 @@
 # Sites Configuration
 # Each site maps a domain to an OpenCloud public link
+#
+# Authentication options per site:
+#   auth:
+#     required: true/false          # Is login required?
+#     required_groups:              # List of allowed groups (empty = any user)
+#       - "Intranet"
+#       - "Mitarbeiter"
+#     group_mode: "any"             # "any" = user in ONE group, "all" = user in ALL groups
+#     public_paths:                 # Paths that bypass auth (glob patterns)
+#       - "/"
+#       - "/public/*"
 
 sites:
+  # Development - no auth (localhost)
   - domain: "localhost"
     public_link: "rpcUFRYJlvSDTgE"
     site_name: "Brandis Intranet"
     site_subtitle: "Development"
+    auth:
+      required: false
 
+  # Production - with auth and group restriction
   - domain: "intranet.brandis.eu"
     site_id: "brandis_eu"
     public_link: "rpcUFRYJlvSDTgE"
     site_name: "Brandis Intranet"
     site_subtitle: "Wissen für alle"
     logo_url: "/static/images/logo-brandis.png"
+    auth:
+      required: true
+      required_groups:
+        - "Intranet"
+        - "Mitarbeiter"
+      group_mode: "any"
+      public_paths:
+        - "/impressum"
+        - "/datenschutz"

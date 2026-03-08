@@ -34,6 +34,12 @@ func DefaultConfig() *config.Config {
 		Security: config.Security{
 			AllowedIPs: "",
 		},
+		Auth: config.AuthConfig{
+			SessionSecret:  "", // Must be set via env if auth is used
+			SessionMaxAge:  86400, // 24 hours
+			SessionSliding: true,
+			CookieSecure:   true,
+		},
 		SitesConfig: "./sites.yaml",
 	}
 }

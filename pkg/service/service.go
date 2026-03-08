@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/rs/zerolog"
 
+	"github.com/nuTechnologies/opencloud_httpd/pkg/auth"
 	"github.com/nuTechnologies/opencloud_httpd/pkg/config"
 	"github.com/nuTechnologies/opencloud_httpd/pkg/render"
 	tmpl "github.com/nuTechnologies/opencloud_httpd/pkg/template"
@@ -38,6 +39,12 @@ type Service struct {
 	renderer     *render.Renderer
 	templates    *tmpl.Engine
 	mux          *chi.Mux
+
+	// Authentication
+	authEnabled bool
+	authHandler *auth.Handler
+	authMw      *auth.Middleware
+	sessions    *auth.SessionManager
 }
 
 // New creates a new portal service
@@ -98,6 +105,90 @@ func New(opts ...Option) (*Service, error) {
 		templates:    templateEngine,
 	}
 
+	// Initialize authentication if configured
+	if options.Config.Auth.SessionSecret != "" {
+		svc.authEnabled = true
+
+		// Create session manager
+		svc.sessions = auth.NewSessionManager(
+			options.Config.Auth.SessionSecret,
+			options.Config.Auth.SessionMaxAge,
+			options.Config.Auth.CookieSecure,
+			options.Config.Auth.SessionSliding,
+		)
+
+		// Create auth middleware
+		svc.authMw = auth.NewMiddleware(options.Logger, svc.sessions)
+
+		// Create graph client for group lookups
+		graphClient := auth.NewGraphClient(options.Config.OpenCloud.BaseURL)
+
+		// Create auth handler
+		svc.authHandler = auth.NewHandler(options.Logger, svc.sessions, graphClient)
+
+		// Register OIDC clients for sites that need auth
+		for domain, siteCtx := range siteMap {
+			if siteCtx.site.Auth.Required {
+				// Determine OIDC settings (site-specific or global)
+				issuer := siteCtx.site.Auth.OIDCIssuer
+				if issuer == "" {
+					issuer = options.Config.Auth.OIDCIssuer
+				}
+				clientID := siteCtx.site.Auth.OIDCClientID
+				if clientID == "" {
+					clientID = options.Config.Auth.OIDCClientID
+				}
+				clientSecret := siteCtx.site.Auth.OIDCClientSecret
+				if clientSecret == "" {
+					clientSecret = options.Config.Auth.OIDCClientSecret
+				}
+
+				if issuer == "" || clientID == "" {
+					options.Logger.Warn().
+						Str("domain", domain).
+						Msg("auth required but OIDC not configured, skipping")
+					continue
+				}
+
+				// Build redirect URL
+				redirectURL := "https://" + domain + "/_auth/callback"
+
+				// Create OIDC client
+				oidcClient, err := auth.NewOIDCClient(
+					options.Config.Context,
+					issuer,
+					clientID,
+					clientSecret,
+					redirectURL,
+				)
+				if err != nil {
+					options.Logger.Error().Err(err).
+						Str("domain", domain).
+						Str("issuer", issuer).
+						Msg("failed to create OIDC client")
+					continue
+				}
+
+				// Create site auth config
+				siteAuthConfig := &auth.SiteAuthConfig{
+					Required:       siteCtx.site.Auth.Required,
+					RequiredGroups: siteCtx.site.Auth.RequiredGroups,
+					GroupMode:      siteCtx.site.Auth.GroupMode,
+					PublicPaths:    siteCtx.site.Auth.PublicPaths,
+				}
+
+				// Register with handler
+				svc.authHandler.RegisterSite(domain, oidcClient, siteAuthConfig)
+
+				options.Logger.Info().
+					Str("domain", domain).
+					Str("issuer", issuer).
+					Strs("required_groups", siteCtx.site.Auth.RequiredGroups).
+					Msg("registered OIDC authentication")
+			}
+		}
+	}
+
 	// Setup router
 	svc.mux = chi.NewRouter()
 	svc.setupMiddleware()
@@ -120,10 +211,18 @@ func (s *Service) setupMiddleware() {
 }
 
 func (s *Service) setupRoutes() {
-	// Static assets - site-specific with fallback
+	// Auth routes (if auth is enabled)
+	if s.authHandler != nil {
+		s.mux.Get("/_auth/login", s.authHandler.HandleLogin)
+		s.mux.Get("/_auth/callback", s.authHandler.HandleCallback)
+		s.mux.Get("/_auth/logout", s.authHandler.HandleLogout)
+		s.mux.Get("/_auth/userinfo", s.authHandler.HandleUserInfo)
+	}
+
+	// Static assets - always public
 	s.mux.Get("/static/*", s.handleStatic)
 
-	// Health endpoint
+	// Health endpoint - always public
 	s.mux.Get("/_health", s.handleHealth)
 
 	// Sitemap
@@ -135,8 +234,35 @@ func (s *Service) setupRoutes() {
 	// Media proxy
 	s.mux.Get("/_media/*", s.handleMedia)
 
-	// Wiki pages (catch-all)
-	s.mux.Get("/*", s.handlePage)
+	// Wiki pages (catch-all) - with auth middleware
+	s.mux.Group(func(r chi.Router) {
+		if s.authEnabled {
+			r.Use(s.authMiddleware)
+		}
+		r.Get("/*", s.handlePage)
+	})
+}
+
+// authMiddleware applies site-specific authentication
+func (s *Service) authMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siteCtx := s.getSiteContext(r.Host)
+		if siteCtx == nil || s.authMw == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// Build auth config from site settings
+		authConfig := &auth.SiteAuthConfig{
+			Required:       siteCtx.site.Auth.Required,
+			RequiredGroups: siteCtx.site.Auth.RequiredGroups,
+			GroupMode:      siteCtx.site.Auth.GroupMode,
+			PublicPaths:    siteCtx.site.Auth.PublicPaths,
+		}
+
+		// Apply site's auth requirements
+		s.authMw.RequireAuth(authConfig)(next).ServeHTTP(w, r)
+	})
 }
 
 // ServeHTTP implements http.Handler

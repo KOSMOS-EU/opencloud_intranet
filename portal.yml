@@ -7,8 +7,16 @@
 #   3. In /data/opencloud_full/.env hinzufügen:
 #      PORTAL=:portal.yml
 #      PORTAL_DOMAIN=intranet.brandis.eu
-#   4. DNS: intranet.brandis.eu -> gleiche IP wie cloud.brandis.eu
-#   5. docker compose up -d --build
+#
+#      # Auth (OIDC mit OpenCloud)
+#      PORTAL_SESSION_SECRET=<openssl rand -hex 32>
+#      PORTAL_OIDC_CLIENT_ID=portal
+#      PORTAL_OIDC_CLIENT_SECRET=<aus OpenCloud>
+#
+#   4. In OpenCloud einen OIDC Client "portal" registrieren:
+#      - Redirect URI: https://intranet.brandis.eu/_auth/callback
+#   5. DNS: intranet.brandis.eu -> gleiche IP wie cloud.brandis.eu
+#   6. docker compose up -d --build
 #
 ---
 services:
@@ -35,6 +43,15 @@ services:
 
       # Security (optional)
       - ALLOWED_IPS=${PORTAL_ALLOWED_IPS:-}
+
+      # Authentication (OIDC with OpenCloud)
+      - SESSION_SECRET=${PORTAL_SESSION_SECRET:-}
+      - SESSION_MAX_AGE=${PORTAL_SESSION_MAX_AGE:-604800}
+      - SESSION_SLIDING=${PORTAL_SESSION_SLIDING:-true}
+      - COOKIE_SECURE=${PORTAL_COOKIE_SECURE:-true}
+      - OIDC_ISSUER=https://${OC_DOMAIN:-cloud.brandis.eu}
+      - OIDC_CLIENT_ID=${PORTAL_OIDC_CLIENT_ID:-portal}
+      - OIDC_CLIENT_SECRET=${PORTAL_OIDC_CLIENT_SECRET:-}
     volumes:
       # Sites configuration
       - /data/opencloud_httpd/sites.yaml:/app/sites.yaml:ro

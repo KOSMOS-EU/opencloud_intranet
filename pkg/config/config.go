@@ -18,6 +18,9 @@ type Config struct {
 	// Security
 	Security Security `yaml:"security"`
 
+	// Authentication (OIDC)
+	Auth AuthConfig `yaml:"auth"`
+
 	// Sites configuration file path
 	SitesConfig string `yaml:"sites_config"`
 
@@ -65,6 +68,22 @@ type Security struct {
 	AllowedIPs string `yaml:"allowed_ips" env:"ALLOWED_IPS"`
 }
 
+// AuthConfig holds global authentication settings
+type AuthConfig struct {
+	// Session encryption key (REQUIRED wenn Auth aktiv)
+	SessionSecret string `yaml:"session_secret" env:"SESSION_SECRET"`
+
+	// Session settings
+	SessionMaxAge  int  `yaml:"session_max_age" env:"SESSION_MAX_AGE"`   // seconds, default: 86400 (24h)
+	SessionSliding bool `yaml:"session_sliding" env:"SESSION_SLIDING"`   // default: true
+	CookieSecure   bool `yaml:"cookie_secure" env:"COOKIE_SECURE"`       // default: true
+
+	// OIDC defaults (can be overridden per site)
+	OIDCIssuer       string `yaml:"oidc_issuer" env:"OIDC_ISSUER"`
+	OIDCClientID     string `yaml:"oidc_client_id" env:"OIDC_CLIENT_ID"`
+	OIDCClientSecret string `yaml:"oidc_client_secret" env:"OIDC_CLIENT_SECRET"`
+}
+
 // Site represents a single site configuration (from sites.yaml)
 type Site struct {
 	Domain       string `yaml:"domain"`
@@ -76,6 +95,29 @@ type Site struct {
 	LogoURL      string `yaml:"logo_url"`
 	FooterHTML   string `yaml:"footer_html"`
 	CustomCSS    string `yaml:"custom_css"`
+
+	// Authentication settings
+	Auth SiteAuth `yaml:"auth"`
+}
+
+// SiteAuth holds site-specific authentication configuration
+type SiteAuth struct {
+	// Is authentication required for this site?
+	Required bool `yaml:"required"`
+
+	// Required groups (empty = any authenticated user)
+	RequiredGroups []string `yaml:"required_groups"`
+
+	// Group check mode: "any" (OR) or "all" (AND)
+	GroupMode string `yaml:"group_mode"` // default: "any"
+
+	// Paths that are always public (glob patterns)
+	PublicPaths []string `yaml:"public_paths"`
+
+	// Override global OIDC settings (optional)
+	OIDCIssuer       string `yaml:"oidc_issuer"`
+	OIDCClientID     string `yaml:"oidc_client_id"`
+	OIDCClientSecret string `yaml:"oidc_client_secret"`
 }
 
 // SitesConfig holds the sites.yaml structure
