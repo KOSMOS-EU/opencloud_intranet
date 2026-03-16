@@ -14,3 +14,4 @@ SERVICES=.
 
 #deploy
 INSTANCE=opencloud_full-opencloud-1
+DATAPATH=/data/opencloud_podman
