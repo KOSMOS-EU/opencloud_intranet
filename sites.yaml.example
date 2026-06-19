@@ -15,19 +15,19 @@
 sites:
   # Development - no auth (localhost)
   - domain: "localhost"
-    public_link: "rpcUFRYJlvSDTgE"
-    site_name: "Brandis Intranet"
+    public_link: "YOUR_PUBLIC_LINK_TOKEN"
+    site_name: "Example Intranet"
     site_subtitle: "Development"
     auth:
       required: false
 
   # Production - with auth and group restriction
-  - domain: "intranet.brandis.eu"
-    site_id: "brandis_eu"
-    public_link: "rpcUFRYJlvSDTgE"
-    site_name: "Brandis Intranet"
+  - domain: "intranet.example.com"
+    site_id: "example_site"
+    public_link: "YOUR_PUBLIC_LINK_TOKEN"
+    site_name: "Example Intranet"
     site_subtitle: "Wissen für alle"
-    logo_url: "/static/images/logo-brandis.png"
+    logo_url: "/static/images/logo.png"
     auth:
       required: true
       required_groups:

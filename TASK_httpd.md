@@ -57,12 +57,12 @@ Ein Go-basierter Webserver, der Markdown-Inhalte aus OpenCloud-Spaces als HTML-W
 ```yaml
 sites:
   - domain: "localhost"
-    public_link: "rpcUFRYJlvSDTgE"
+    public_link: "abcDEF123example"
     site_name: "Brandis Intranet"
     site_subtitle: "Development"
 
   - domain: "intranet.brandis.eu"
-    public_link: "rpcUFRYJlvSDTgE"
+    public_link: "abcDEF123example"
     site_name: "Brandis Intranet"
     site_subtitle: "Wissen für alle"
     logo_url: "/static/logo.png"
