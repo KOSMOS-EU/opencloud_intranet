@@ -95,7 +95,7 @@ func (p *Parser) ProcessWithContext(content []byte, ctx *RenderContext) []byte {
 		}
 
 		// Check if tag supports context
-		if ctxTag, ok := tag.(ContextTag); ok && ctx != nil && ctx.Tree != nil {
+		if ctxTag, ok := tag.(ContextTag); ok && ctx != nil && (ctx.Tree != nil || ctx.DirLister != nil) {
 			html := ctxTag.RenderWithContext(arg, attrs, ctx)
 			return []byte(html)
 		}
