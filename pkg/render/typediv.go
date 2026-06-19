@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path"
+	"sort"
 	"strings"
 
 	"github.com/nuTechnologies/opencloud_httpd/pkg/webdav"
@@ -69,6 +70,11 @@ func (cr *ContainerRenderer) RenderContainer(ctx context.Context, dirPath string
 
 	// Build CSS style
 	style := buildContainerStyle(&params)
+
+	// Sort files alphabetically
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].Name < files[j].Name
+	})
 
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf(`<div class="oc-container" style="%s">`, style))
