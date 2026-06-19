@@ -532,10 +532,19 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Choose template engine: site-specific or default
+	// Choose template engine: space .style/ → site-specific → default
 	templateEngine := siteCtx.templates
 	if templateEngine == nil {
 		templateEngine = s.templates
+	}
+
+	// Try loading template from space .style/page.html (overrides local templates)
+	if siteCtx.styleCache != nil {
+		if spaceTemplate, err := siteCtx.styleCache.GetTemplate(r.Context()); err == nil {
+			if eng, engErr := tmpl.NewEngineFromString("page.html", spaceTemplate, s.logger); engErr == nil {
+				templateEngine = eng
+			}
+		}
 	}
 
 	// Try template engine

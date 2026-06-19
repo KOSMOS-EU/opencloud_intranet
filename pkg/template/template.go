@@ -138,6 +138,30 @@ func (e *Engine) RenderPage(data *PageData) ([]byte, error) {
 	return e.Render("page.html", data)
 }
 
+// NewEngineFromString creates a template engine from raw HTML content
+func NewEngineFromString(name, content string, logger zerolog.Logger) (*Engine, error) {
+	tmpl := template.New("")
+	if _, err := tmpl.New(name).Parse(content); err != nil {
+		return nil, err
+	}
+	logger.Debug().Str("template", name).Msg("loaded template from string")
+	return &Engine{templates: tmpl, logger: logger}, nil
+}
+
+// LoadFromString loads a template from raw HTML content
+func (e *Engine) LoadFromString(name, content string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	tmpl := template.New("")
+	if _, err := tmpl.New(name).Parse(content); err != nil {
+		return err
+	}
+	e.templates = tmpl
+	e.logger.Info().Str("template", name).Msg("loaded template from string")
+	return nil
+}
+
 // Reload reloads all templates (useful for development)
 func (e *Engine) Reload(templateDir string) error {
 	return e.loadTemplates(templateDir)
