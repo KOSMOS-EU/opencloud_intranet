@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net/http"
 	"os"
@@ -453,36 +454,54 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 		urlPath = "/index"
 	}
 
-	// Determine the markdown file path
-	filePath := strings.TrimPrefix(urlPath, "/") + ".md"
+	// Check if this path is a _type_div container directory
+	dirPath := strings.TrimPrefix(urlPath, "/")
+	if dirPath == "index" {
+		dirPath = ""
+	}
+	containerHTML, containerErr := s.tryRenderContainer(r.Context(), siteCtx, dirPath)
 
-	// Try to fetch the markdown file
-	content, etag, _, err := s.getContent(r.Context(), siteCtx, filePath)
-	if err != nil {
-		// Try as directory with index.md
-		filePath = strings.TrimPrefix(urlPath, "/") + "/index.md"
+	var page *render.RenderedPage
+	var etag string
+
+	if containerErr == nil && containerHTML != "" {
+		// Container rendering succeeded
+		page = &render.RenderedPage{
+			HTML:  template.HTML(containerHTML),
+			Title: strings.Replace(filepath.Base(dirPath), "-", " ", -1),
+		}
+		etag = "container"
+	} else {
+		// Fallback: standard markdown page rendering
+		filePath := strings.TrimPrefix(urlPath, "/") + ".md"
+		var content []byte
+		var err error
 		content, etag, _, err = s.getContent(r.Context(), siteCtx, filePath)
 		if err != nil {
-			s.logger.Debug().Err(err).Str("path", urlPath).Msg("page not found")
-			http.Error(w, "Page not found", http.StatusNotFound)
+			// Try as directory with index.md
+			filePath = strings.TrimPrefix(urlPath, "/") + "/index.md"
+			content, etag, _, err = s.getContent(r.Context(), siteCtx, filePath)
+			if err != nil {
+				// Try as directory with seite.md
+				filePath = strings.TrimPrefix(urlPath, "/") + "/seite.md"
+				content, etag, _, err = s.getContent(r.Context(), siteCtx, filePath)
+				if err != nil {
+					s.logger.Debug().Err(err).Str("path", urlPath).Msg("page not found")
+					http.Error(w, "Page not found", http.StatusNotFound)
+					return
+				}
+			}
+		}
+
+		treeAdapter := render.NewTreeAdapter(siteCtx.treeCache)
+		dirAdapter := render.NewDirectoryAdapter(s.webdavClient, siteCtx.site.PublicLink)
+		var renderErr error
+		page, renderErr = s.renderer.RenderWithContext(content, urlPath, treeAdapter, dirAdapter)
+		if renderErr != nil {
+			s.logger.Error().Err(renderErr).Str("path", urlPath).Msg("render failed")
+			http.Error(w, "Render error", http.StatusInternalServerError)
 			return
 		}
-	}
-
-	// Get navigation tree (needed for both rendering and template)
-	tree, _ := siteCtx.treeCache.GetTree(r.Context())
-
-	// Render markdown with full context for [[directory:]], [[children]], [[tagged:]] tags
-	var treeAdapter render.TreeProvider
-	if tree != nil {
-		treeAdapter = render.NewTreeAdapter(siteCtx.treeCache)
-	}
-	dirAdapter := render.NewDirectoryAdapter(s.webdavClient, siteCtx.site.PublicLink)
-	page, err := s.renderer.RenderWithContext(content, urlPath, treeAdapter, dirAdapter)
-	if err != nil {
-		s.logger.Error().Err(err).Str("path", urlPath).Msg("render failed")
-		http.Error(w, "Render error", http.StatusInternalServerError)
-		return
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -501,6 +520,7 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Build navigation items from tree
+	tree, _ := siteCtx.treeCache.GetTree(r.Context())
 	var navItems []*tmpl.NavItem
 	if tree != nil {
 		for _, child := range tree.Children {
@@ -624,4 +644,28 @@ func (s *Service) getContent(ctx context.Context, siteCtx *siteContext, filePath
 	// Update cache
 	siteCtx.contentCache.Set(siteCtx.site.PublicLink, filePath, content, newEtag)
 	return content, newEtag, true, nil
+}
+
+// tryRenderContainer attempts to render a directory as a _type_div container
+func (s *Service) tryRenderContainer(ctx context.Context, siteCtx *siteContext, dirPath string) (string, error) {
+	// Check if directory has _type_div
+	files, err := s.webdavClient.ListDir(ctx, siteCtx.site.PublicLink, dirPath)
+	if err != nil {
+		return "", err
+	}
+
+	hasTypeDiv := false
+	for _, f := range files {
+		if f.Name == "_type_div" {
+			hasTypeDiv = true
+			break
+		}
+	}
+
+	if !hasTypeDiv {
+		return "", fmt.Errorf("no _type_div")
+	}
+
+	cr := render.NewContainerRenderer(s.webdavClient, siteCtx.site.PublicLink, s.renderer)
+	return cr.RenderContainer(ctx, dirPath, 0)
 }
