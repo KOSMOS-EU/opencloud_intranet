@@ -26,6 +26,7 @@ type siteContext struct {
 	site         *config.Site
 	treeCache    *webdav.TreeCache
 	contentCache *webdav.ContentCache
+	styleCache   *webdav.SpaceStyleCache
 	templates    *tmpl.Engine
 }
 
@@ -68,6 +69,7 @@ func New(opts ...Option) (*Service, error) {
 				site:         site,
 				treeCache:    webdav.NewTreeCache(webdavClient, site.PublicLink, ttl, options.Logger),
 				contentCache: webdav.NewContentCache(ttl),
+				styleCache:   webdav.NewSpaceStyleCache(webdavClient, site.PublicLink, ttl, options.Logger),
 			}
 
 			// Load site-specific templates if available
@@ -234,6 +236,9 @@ func (s *Service) setupRoutes() {
 	// Media proxy
 	s.mux.Get("/_media/*", s.handleMedia)
 
+	// Space style assets (from .style/ in space)
+	s.mux.Get("/_style/*", s.handleSpaceStyle)
+
 	// Wiki pages (catch-all) - with auth middleware
 	s.mux.Group(func(r chi.Router) {
 		if s.authEnabled {
@@ -325,6 +330,25 @@ func (s *Service) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.NotFound(w, r)
+}
+
+func (s *Service) handleSpaceStyle(w http.ResponseWriter, r *http.Request) {
+	siteCtx := s.getSiteContext(r.Host)
+	if siteCtx == nil || siteCtx.styleCache == nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	filePath := strings.TrimPrefix(r.URL.Path, "/_style/")
+	content, contentType, err := siteCtx.styleCache.GetFile(r.Context(), filePath)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Write(content)
 }
 
 func (s *Service) handleSitemap(w http.ResponseWriter, r *http.Request) {

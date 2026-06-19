@@ -53,6 +53,15 @@ func NewRenderer() *Renderer {
 	}
 }
 
+// RenderMarkdown converts a markdown string to HTML (without frontmatter/tags)
+func (r *Renderer) RenderMarkdown(md string) (string, error) {
+	var buf bytes.Buffer
+	if err := r.md.Convert([]byte(md), &buf); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
 // Render converts markdown content to HTML
 func (r *Renderer) Render(content []byte, currentPath string) (*RenderedPage, error) {
 	return r.RenderWithContext(content, currentPath, nil, nil)
