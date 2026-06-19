@@ -119,17 +119,13 @@ func (cr *ContainerRenderer) renderFile(ctx context.Context, filePath string, in
 		if err != nil {
 			return "", err
 		}
-		// Strip frontmatter
-		md := string(content)
-		if strings.HasPrefix(md, "---") {
-			if idx := strings.Index(md[3:], "---"); idx >= 0 {
-				md = md[idx+6:]
-			}
-		}
-		html, err := cr.renderer.RenderMarkdown(md)
+		// Use full renderer with tag processing (for [[directory:]], [[children]], etc.)
+		dirLister := NewDirectoryAdapter(cr.client, cr.publicLink)
+		page, err := cr.renderer.RenderWithContext(content, path.Dir(filePath), nil, dirLister)
 		if err != nil {
 			return "", err
 		}
+		html := string(page.HTML)
 		return fmt.Sprintf(`<div class="oc-element"><div class="oc-element-content markdown-body">%s</div></div>`, html), nil
 
 	case ".txt":
