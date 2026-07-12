@@ -35,7 +35,6 @@ COPY --from=builder /build/portal /app/portal
 COPY static/ /app/static/
 COPY templates/ /app/templates/
 COPY sites/ /app/sites/
-COPY sites.yaml /app/sites.yaml
 
 # Create non-root user
 RUN adduser -D -u 1000 portal
