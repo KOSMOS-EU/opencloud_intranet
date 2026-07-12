@@ -14,7 +14,9 @@ fi
 
 if [ -n "${PUSH_TOKEN:-}" ]; then
     echo "[push] ${IMAGE}:${TAG}"
-    podman push --creds="token:${PUSH_TOKEN}" "${IMAGE}:${TAG}"
+    buildah push --creds="token:${PUSH_TOKEN}" "${IMAGE}:${TAG}"
+    buildah tag "${IMAGE}:${TAG}" "${IMAGE}:latest"
+    buildah push --creds="token:${PUSH_TOKEN}" "${IMAGE}:latest"
 fi
 
 echo "=== Built: ${IMAGE}:${TAG} ==="
