@@ -449,12 +449,6 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Static mode: serve files directly from WebDAV (HTML/JS/CSS/media)
-	if siteCtx.site.IsStatic() {
-		s.handleStaticPage(w, r, siteCtx)
-		return
-	}
-
 	urlPath := r.URL.Path
 	if urlPath == "/" {
 		urlPath = "/index"
@@ -492,8 +486,8 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 				filePath = strings.TrimPrefix(urlPath, "/") + "/seite.md"
 				content, etag, _, err = s.getContent(r.Context(), siteCtx, filePath)
 				if err != nil {
-					s.logger.Debug().Err(err).Str("path", urlPath).Msg("page not found")
-					http.Error(w, "Page not found", http.StatusNotFound)
+					// Final fallback: serve as static file (HTML/JS/CSS/media)
+					s.handleStaticPage(w, r, siteCtx)
 					return
 				}
 			}

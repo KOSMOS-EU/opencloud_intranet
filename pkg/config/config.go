@@ -96,16 +96,8 @@ type Site struct {
 	FooterHTML   string `yaml:"footer_html"`
 	CustomCSS    string `yaml:"custom_css"`
 
-	// Mode: "wiki" (default, markdown rendering) or "static" (reverse proxy for HTML/JS/CSS/media)
-	Mode string `yaml:"mode"`
-
 	// Authentication settings
 	Auth SiteAuth `yaml:"auth"`
-}
-
-// IsStatic returns true if the site serves static content (HTML/JS/CSS) directly.
-func (s *Site) IsStatic() bool {
-	return s.Mode == "static"
 }
 
 // SiteAuth holds site-specific authentication configuration
