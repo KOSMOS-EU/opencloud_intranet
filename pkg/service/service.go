@@ -449,6 +449,12 @@ func (s *Service) handlePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Static mode: serve files directly from WebDAV (HTML/JS/CSS/media)
+	if siteCtx.site.IsStatic() {
+		s.handleStaticPage(w, r, siteCtx)
+		return
+	}
+
 	urlPath := r.URL.Path
 	if urlPath == "/" {
 		urlPath = "/index"
@@ -653,6 +659,74 @@ func (s *Service) getContent(ctx context.Context, siteCtx *siteContext, filePath
 	// Update cache
 	siteCtx.contentCache.Set(siteCtx.site.PublicLink, filePath, content, newEtag)
 	return content, newEtag, true, nil
+}
+
+// handleStaticPage serves static files (HTML/JS/CSS/media) directly from WebDAV.
+// Used for sites with mode: "static" — classic reverse proxy behavior.
+func (s *Service) handleStaticPage(w http.ResponseWriter, r *http.Request, siteCtx *siteContext) {
+	urlPath := r.URL.Path
+	if urlPath == "/" {
+		urlPath = "/index.html"
+	}
+
+	filePath := strings.TrimPrefix(urlPath, "/")
+	content, etag, _, err := s.getContent(r.Context(), siteCtx, filePath)
+	if err != nil {
+		// Try with index.html for directory paths
+		if !strings.Contains(filepath.Base(filePath), ".") {
+			dirIndex := filepath.Join(filePath, "index.html")
+			content, etag, _, err = s.getContent(r.Context(), siteCtx, dirIndex)
+		}
+		if err != nil {
+			http.Error(w, "Not found", http.StatusNotFound)
+			return
+		}
+	}
+
+	// ETag conditional response
+	if r.Header.Get("If-None-Match") == `"`+etag+`"` {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+
+	// Content-Type from extension
+	ext := filepath.Ext(filePath)
+	mimeTypes := map[string]string{
+		".html": "text/html; charset=utf-8",
+		".htm":  "text/html; charset=utf-8",
+		".css":  "text/css; charset=utf-8",
+		".js":   "application/javascript; charset=utf-8",
+		".mjs":  "application/javascript; charset=utf-8",
+		".json": "application/json; charset=utf-8",
+		".svg":  "image/svg+xml",
+		".png":  "image/png",
+		".jpg":  "image/jpeg",
+		".jpeg": "image/jpeg",
+		".gif":  "image/gif",
+		".webp": "image/webp",
+		".ico":  "image/x-icon",
+		".woff": "font/woff",
+		".woff2": "font/woff2",
+		".ttf":  "font/ttf",
+		".pdf":  "application/pdf",
+		".xml":  "application/xml",
+		".txt":  "text/plain; charset=utf-8",
+		".md":   "text/plain; charset=utf-8",
+	}
+	ct := mimeTypes[ext]
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("ETag", `"`+etag+`"`)
+	// Static assets get longer cache, HTML gets short cache
+	if ext == ".html" || ext == ".htm" || ext == "" {
+		w.Header().Set("Cache-Control", "public, max-age=60")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	}
+	w.Write(content)
 }
 
 // tryRenderContainer attempts to render a directory as a _type_div container
