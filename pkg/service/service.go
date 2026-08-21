@@ -665,11 +665,15 @@ func (s *Service) handleStaticPage(w http.ResponseWriter, r *http.Request, siteC
 
 	filePath := strings.TrimPrefix(urlPath, "/")
 	content, etag, _, err := s.getContent(r.Context(), siteCtx, filePath)
-	if err != nil {
-		// Try with index.html for directory paths
+	if err != nil || len(content) == 0 {
+		// Try with index.html for directory paths — ein WebDAV-GET auf
+		// einen Ordner liefert 200 mit leerem Body, keinen Fehler
 		if !strings.Contains(filepath.Base(filePath), ".") {
 			dirIndex := filepath.Join(filePath, "index.html")
-			content, etag, _, err = s.getContent(r.Context(), siteCtx, dirIndex)
+			dirContent, dirEtag, _, dirErr := s.getContent(r.Context(), siteCtx, dirIndex)
+			if dirErr == nil && len(dirContent) > 0 {
+				filePath, content, etag, err = dirIndex, dirContent, dirEtag, nil
+			}
 		}
 		if err != nil {
 			http.Error(w, "Not found", http.StatusNotFound)
